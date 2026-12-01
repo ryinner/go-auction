@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/ryinner/go-auction/internal/store"
 )
 
@@ -21,17 +22,23 @@ func NewRouter(d Deps) http.Handler {
 
 	router.Use(RequestID)
 	router.Use(AccessLog(d.Logger))
-	router.Use(IdentifyUser(tokenIssuer, responder))
+	router.Use(middleware.Recoverer)
 
 	health := NewHealth(d.Store, d.Logger.With("handler", "health"))
 	auth := NewAuth(d.Store, tokenIssuer, d.Logger.With("handler", "auth"))
 
 	router.Get("/healthz", health.Check)
+	router.Post("/auth/register", auth.Register)
+	router.Post("/auth/login", auth.Login)
+	router.Get("/lots", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	router.Get("/lots/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	router.Get("/lots/{id}/bids", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 
 	router.Group(func(r chi.Router) {
-		r.Use(GuestOnly(responder))
-		r.Post("/auth/register", auth.Register)
-		r.Post("/auth/login", auth.Login)
+		r.Use(IdentifyUser(tokenIssuer, responder))
+		r.Use(AuthOnly(responder))
+		r.Post("/lots", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		r.Post("/lots/{id}/bids", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	})
 
 	return router

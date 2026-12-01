@@ -101,19 +101,20 @@ func IdentifyUser(i TokenParser, res Responder) func(http.Handler) http.Handler 
 	}
 }
 
-func GuestOnly(res Responder) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, ok := UserIDFrom(r.Context())
+// Может нести проблемы с истекшим токеном, @todo если останется время подумать
+// func GuestOnly(res Responder) func(http.Handler) http.Handler {
+// 	return func(next http.Handler) http.Handler {
+// 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// 			_, ok := UserIDFrom(r.Context())
 
-			if ok {
-				res.Error(w, r, http.StatusForbidden, "available for guest only")
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
-}
+// 			if ok {
+// 				res.Error(w, r, http.StatusForbidden, "available for guest only")
+// 				return
+// 			}
+// 			next.ServeHTTP(w, r)
+// 		})
+// 	}
+// }
 
 func AuthOnly(res Responder) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
