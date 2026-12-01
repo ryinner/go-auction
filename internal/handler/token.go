@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -54,4 +55,25 @@ func (t *TokenIssuer) Generate(id int, email string) (string, error) {
 	}
 
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
+}
+
+func (t *TokenIssuer) Parse(token string) (*Claims, error) {
+	claims := &Claims{}
+
+	tokenParsed, err := jwt.ParseWithClaims(token, claims, func(token *jwt.Token) (any, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("bad jwt algo: %v", token.Header["alg"])
+		}
+		return t.secret, nil
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
+
+	if err != nil {
+		return nil, err
+	}
+
+	if !tokenParsed.Valid {
+		return nil, errors.New("invalid jwt token")
+	}
+
+	return claims, nil
 }
