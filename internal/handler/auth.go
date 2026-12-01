@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -53,16 +52,13 @@ type TokenResponse struct {
 func (a *Auth) Register(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
 	defer cancel()
-	var req RegisterRequest
+	req, err := decodeJSON[RegisterRequest](w, r)
 
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err != nil {
 		a.log.WarnContext(ctx, "register invalid json", "err", err)
 		a.Error(w, r, http.StatusBadRequest, "invalid json")
 		return
 	}
-
-	var err error
 
 	passwordLen := len(req.Password)
 
@@ -120,17 +116,13 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
 	defer cancel()
 
-	var req LoginRequest
+	req, err := decodeJSON[LoginRequest](w, r)
 
-	// @todo: Вынести в request.go (parseJSON), посмотреть как работает каст типов
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err != nil {
 		a.log.WarnContext(ctx, "login invalid json", "err", err)
 		a.Error(w, r, http.StatusBadRequest, "invalid json")
 		return
 	}
-
-	var err error
 
 	if req.Password == "" {
 		err = errors.Join(err, errors.New("password is required"))

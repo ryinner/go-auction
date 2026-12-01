@@ -10,22 +10,22 @@ import (
 )
 
 type LotProjection struct {
-	Id           int       `db:"id"`
-	Title        string    `db:"title"`
-	StartPrice   int       `db:"start_price"`
-	CurrentPrice int       `db:"current_price"`
-	Step         int       `db:"step"`
-	Status       string    `db:"status"`
-	EndsAt       time.Time `db:"ends_at"`
-	SecondLeft   int       `db:"second_left"`
-	OwnerEmail   string    `db:"owner_email"`
-	LeaderEmail  *string   `db:"leader_email"`
+	Id           int       `db:"id" json:"id"`
+	Title        string    `db:"title" json:"title"`
+	StartPrice   int       `db:"start_price" json:"start_price"`
+	CurrentPrice int       `db:"current_price" json:"current_price"`
+	Step         int       `db:"step" json:"step"`
+	Status       string    `db:"status" json:"status"`
+	EndsAt       time.Time `db:"ends_at" json:"ends_at"`
+	SecondLeft   int       `db:"second_left" json:"second_left"`
+	OwnerEmail   string    `db:"owner_email" json:"owner_email"`
+	LeaderEmail  *string   `db:"leader_email" json:"leader_email"`
 }
 
-type listsLotsRequest struct {
-	limit  int
-	offset int
-	status string
+type ListsLotsRequest struct {
+	Limit  int
+	Offset int
+	Status string
 }
 
 const baseLotProjectioinQuery = `SELECT 
@@ -45,19 +45,19 @@ const baseLotProjectioinQuery = `SELECT
 
 var ErrLotNotFound = errors.New("lot not found")
 
-func (s *Store) ListLots(ctx context.Context, req listsLotsRequest) ([]LotProjection, error) {
+func (s *Store) ListLots(ctx context.Context, req ListsLotsRequest) ([]LotProjection, error) {
 	var args []any
 	argsID := 1
 	query := baseLotProjectioinQuery
 
-	if req.status != "" {
+	if req.Status != "" {
 		query += " WHERE l.status = $1"
-		args = append(args, req.status)
+		args = append(args, req.Status)
 		argsID++
 	}
 
 	query += fmt.Sprintf(" ORDER BY l.id DESС LIMIT $%d OFFSET $%d", argsID, argsID+1)
-	args = append(args, req.limit, req.offset)
+	args = append(args, req.Limit, req.Offset)
 	argsID++
 
 	rows, err := s.pool.Query(ctx, query, args...)
