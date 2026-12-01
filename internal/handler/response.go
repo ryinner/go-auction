@@ -17,6 +17,10 @@ type responder struct {
 	log *slog.Logger
 }
 
+func NewResponder(log *slog.Logger) responder {
+	return responder{log: log}
+}
+
 func (rs responder) JSON(w http.ResponseWriter, r *http.Request, code int, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {

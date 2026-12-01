@@ -15,17 +15,24 @@ type Deps struct {
 }
 
 func NewRouter(d Deps) http.Handler {
+	tokenIssuer := NewTokenIssuer(d.JWTSecret)
+	responder := NewResponder(d.Logger)
 	router := chi.NewRouter()
 
 	router.Use(RequestID)
 	router.Use(AccessLog(d.Logger))
+	router.Use(IdentifyUser(tokenIssuer, responder))
 
 	health := NewHealth(d.Store, d.Logger.With("handler", "health"))
-	auth := NewAuth(d.Store, NewTokenIssuer(d.JWTSecret), d.Logger.With("handler", "auth"))
+	auth := NewAuth(d.Store, tokenIssuer, d.Logger.With("handler", "auth"))
 
 	router.Get("/healthz", health.Check)
-	router.Post("/auth/register", auth.Register)
-	router.Post("/auth/login", auth.Login)
+
+	router.Group(func(r chi.Router) {
+		r.Use(GuestOnly(responder))
+		r.Post("/auth/register", auth.Register)
+		r.Post("/auth/login", auth.Login)
+	})
 
 	return router
 }

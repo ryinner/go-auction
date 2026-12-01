@@ -1,10 +1,13 @@
 package handler
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -12,9 +15,13 @@ import (
 )
 
 const (
-	requestIDHeader = "X-Request-ID"
-	maxRequestIDLen = 64
+	requestIDHeader     = "X-Request-ID"
+	authorizationHeader = "Authorization"
+	bearerAuthType      = "Bearer"
+	maxRequestIDLen     = 64
 )
+
+type userIDKey struct{}
 
 // RequestID берёт X-Request-ID из запроса (если он адекватный) или генерирует
 // новый, кладёт его в контекст и возвращает клиенту в заголовке ответа.
@@ -54,6 +61,77 @@ func AccessLog(log *slog.Logger) func(http.Handler) http.Handler {
 			)
 		})
 	}
+}
+
+type TokenParser interface {
+	Parse(token string) (*Claims, error)
+}
+
+type Responder interface {
+	Error(w http.ResponseWriter, r *http.Request, code int, msg string)
+}
+
+func IdentifyUser(i TokenParser, res Responder) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			authHeader := r.Header.Get(authorizationHeader)
+			token, isTokenExists := strings.CutPrefix(authHeader, bearerAuthType+" ")
+			if isTokenExists && token != "" {
+				claims, err := i.Parse(token)
+				if err != nil {
+					res.Error(w, r, http.StatusUnauthorized, "invalid or expired token")
+					return
+				}
+				userId := strings.TrimSpace(claims.Subject)
+				if userId == "" {
+					res.Error(w, r, http.StatusUnauthorized, "invalid token")
+					return
+				}
+				numericUserId, err := strconv.Atoi(userId)
+				if err != nil {
+					res.Error(w, r, http.StatusUnauthorized, "invalid token")
+					return
+				}
+				ctx := context.WithValue(r.Context(), userIDKey{}, numericUserId)
+				r = r.WithContext(ctx)
+
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func GuestOnly(res Responder) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, ok := UserIDFrom(r.Context())
+
+			if ok {
+				res.Error(w, r, http.StatusForbidden, "available for guest only")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func AuthOnly(res Responder) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, ok := UserIDFrom(r.Context())
+
+			if !ok {
+				res.Error(w, r, http.StatusUnauthorized, "authentication required")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func UserIDFrom(ctx context.Context) (int, bool) {
+	id, ok := ctx.Value(userIDKey{}).(int)
+	return id, ok
 }
 
 // validRequestID пропускает только короткие id из безопасных символов,
