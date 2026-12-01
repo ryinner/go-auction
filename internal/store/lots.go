@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -42,6 +43,8 @@ const baseLotProjectioinQuery = `SELECT
 	INNER JOIN users u ON u.id = l.user_id
 	LEFT JOIN users lu ON lu.id = l.leader_id`
 
+var ErrLotNotFound = errors.New("lot not found")
+
 func (s *Store) ListLots(ctx context.Context, req listsLotsRequest) ([]LotProjection, error) {
 	var args []any
 	argsID := 1
@@ -69,4 +72,25 @@ func (s *Store) ListLots(ctx context.Context, req listsLotsRequest) ([]LotProjec
 	}
 
 	return lots, nil
+}
+
+func (s *Store) GetLot(ctx context.Context, id int) (LotProjection, error) {
+	query := baseLotProjectioinQuery + "WHERE l.id = $1"
+
+	rows, err := s.pool.Query(ctx, query, id)
+	if err != nil {
+		return LotProjection{}, fmt.Errorf("querying lot by id: %w", err)
+	}
+	defer rows.Close()
+
+	lot, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[LotProjection])
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return LotProjection{}, ErrLotNotFound
+		}
+		return LotProjection{}, fmt.Errorf("collecting lot row: %w", err)
+	}
+
+	return lot, nil
 }
