@@ -17,7 +17,7 @@ type LotProjection struct {
 	Step         int       `db:"step" json:"step"`
 	Status       string    `db:"status" json:"status"`
 	EndsAt       time.Time `db:"ends_at" json:"ends_at"`
-	SecondLeft   int       `db:"second_left" json:"second_left"`
+	SecondsLeft  int       `db:"seconds_left" json:"seconds_left"`
 	OwnerEmail   string    `db:"owner_email" json:"owner_email"`
 	LeaderEmail  *string   `db:"leader_email" json:"leader_email"`
 }
@@ -28,7 +28,7 @@ type ListsLotsRequest struct {
 	Status string
 }
 
-const baseLotProjectioinQuery = `SELECT 
+const baseLotProjectionQuery = `SELECT 
 		l.id,
 		l.title,
 		l.start_price,
@@ -36,7 +36,7 @@ const baseLotProjectioinQuery = `SELECT
 		l.step,
 		l.status,
 		l.ends_at,
-		GREATEST(0, EXTRACT(EPOCH FROM (l.ends_at - NOW())))::int as second_left,
+		GREATEST(0, EXTRACT(EPOCH FROM (l.ends_at - NOW())))::int as seconds_left,
 		u.email as owner_email,
 		lu.email as leader_email
 	FROM lots l
@@ -48,7 +48,7 @@ var ErrLotNotFound = errors.New("lot not found")
 func (s *Store) ListLots(ctx context.Context, req ListsLotsRequest) ([]LotProjection, error) {
 	var args []any
 	argsID := 1
-	query := baseLotProjectioinQuery
+	query := baseLotProjectionQuery
 
 	if req.Status != "" {
 		query += " WHERE l.status = $1"
@@ -56,7 +56,7 @@ func (s *Store) ListLots(ctx context.Context, req ListsLotsRequest) ([]LotProjec
 		argsID++
 	}
 
-	query += fmt.Sprintf(" ORDER BY l.id DESС LIMIT $%d OFFSET $%d", argsID, argsID+1)
+	query += fmt.Sprintf(" ORDER BY l.id DESC LIMIT $%d OFFSET $%d", argsID, argsID+1)
 	args = append(args, req.Limit, req.Offset)
 	argsID++
 
@@ -75,7 +75,7 @@ func (s *Store) ListLots(ctx context.Context, req ListsLotsRequest) ([]LotProjec
 }
 
 func (s *Store) GetLot(ctx context.Context, id int) (LotProjection, error) {
-	query := baseLotProjectioinQuery + "WHERE l.id = $1"
+	query := baseLotProjectionQuery + " WHERE l.id = $1"
 
 	rows, err := s.pool.Query(ctx, query, id)
 	if err != nil {
@@ -93,4 +93,27 @@ func (s *Store) GetLot(ctx context.Context, id int) (LotProjection, error) {
 	}
 
 	return lot, nil
+}
+
+type CreateLotRequest struct {
+	Title      string
+	StartPrice int
+	Step       int
+	EndsAt     time.Time
+	UserId     int
+}
+
+func (s *Store) CreateLot(ctx context.Context, req CreateLotRequest) (LotProjection, error) {
+	var lotID int
+
+	err := s.pool.QueryRow(ctx,
+		"INSERT INTO lots (title, start_price, current_price, step, ends_at, user_id, leader_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+		req.Title, req.StartPrice, req.StartPrice, req.Step, req.EndsAt, req.UserId, nil,
+	).Scan(&lotID)
+
+	if err != nil {
+		return LotProjection{}, fmt.Errorf("creating lot error: %w", err)
+	}
+
+	return s.GetLot(ctx, lotID)
 }

@@ -38,7 +38,7 @@ func NewRouter(d Deps) http.Handler {
 	router.Group(func(r chi.Router) {
 		r.Use(IdentifyUser(tokenIssuer, responder))
 		r.Use(AuthOnly(responder))
-		r.Post("/lots", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		r.Post("/lots", lots.Create)
 		r.Post("/lots/{id}/bids", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	})
 
