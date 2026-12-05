@@ -10,22 +10,34 @@ import (
 )
 
 type LotProjection struct {
-	Id           int       `db:"id" json:"id"`
-	Title        string    `db:"title" json:"title"`
-	StartPrice   int       `db:"start_price" json:"start_price"`
-	CurrentPrice int       `db:"current_price" json:"current_price"`
-	Step         int       `db:"step" json:"step"`
-	Status       string    `db:"status" json:"status"`
-	EndsAt       time.Time `db:"ends_at" json:"ends_at"`
-	SecondsLeft  int       `db:"seconds_left" json:"seconds_left"`
-	OwnerEmail   string    `db:"owner_email" json:"owner_email"`
-	LeaderEmail  *string   `db:"leader_email" json:"leader_email"`
+		Id           int       `db:"id" `
+		Title        string    `db:"title" `
+		StartPrice   int       `db:"start_price" `
+		CurrentPrice int       `db:"current_price"`
+		Step         int       `db:"step" `
+		Status       string    `db:"status" `
+		EndsAt       time.Time `db:"ends_at" `
+		SecondsLeft  int       `db:"seconds_left" `
+		OwnerID      int       `db:"owner_id"`
+		OwnerEmail   string    `db:"owner_email"`
+		LeaderId     *int      `db:"leader_id"`
+		LeaderEmail  *string   `db:"leader_email"`
 }
 
 type ListsLotsRequest struct {
 	Limit  int
 	Offset int
 	Status string
+}
+
+type lotsStatuses struct {
+	Active   string
+	Finished string
+}
+
+var LotsStatuses = lotsStatuses{
+	Active:   "active",
+	Finished: "finished",
 }
 
 const baseLotProjectionQuery = `SELECT 
@@ -37,7 +49,9 @@ const baseLotProjectionQuery = `SELECT
 		l.status,
 		l.ends_at,
 		GREATEST(0, EXTRACT(EPOCH FROM (l.ends_at - NOW())))::int as seconds_left,
+		u.id as owner_id,
 		u.email as owner_email,
+		lu.id as leader_id
 		lu.email as leader_email
 	FROM lots l
 	INNER JOIN users u ON u.id = l.user_id
