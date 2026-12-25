@@ -34,13 +34,13 @@ func NewRouter(d Deps) http.Handler {
 	router.Post("/auth/login", auth.Login)
 	router.Get("/lots", lots.List)
 	router.Get("/lots/{id}", lots.Get)
-	router.Get("/lots/{id}/bids", bids.BidsByLot)
+	router.Get("/lots/{id}/bids", bids.ByLot)
 
 	router.Group(func(r chi.Router) {
 		r.Use(IdentifyUser(tokenIssuer, responder))
 		r.Use(AuthOnly(responder))
 		r.Post("/lots", lots.Create)
-		r.Post("/lots/{id}/bids", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		r.Post("/lots/{id}/bids", bids.Place)
 	})
 
 	return router

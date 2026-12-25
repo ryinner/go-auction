@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 
 type BidsStore interface {
 	GetBidsByLot(ctx context.Context, lotID int) ([]store.BidProjection, error)
+	PlaceBid(ctx context.Context, request store.PlaceBidRequest) (store.BidProjection, error)
 }
 
 type Bids struct {
@@ -26,16 +28,16 @@ func NewBids(s BidsStore, log *slog.Logger) *Bids {
 
 type BidDTO struct {
 	ID          int       `json:"id"`
-	BidderEmail string    `db:"bidder_email"`
-	Amount      int       `db:"amount"`
-	CreatedAt   time.Time `db:"created_at"`
+	BidderEmail string    `json:"bidder_email"`
+	Amount      int       `json:"amount"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type bidsByLotResponse struct {
-	bids []BidDTO
+	Bids []BidDTO `json:"bids"`
 }
 
-func (b Bids) BidsByLot(w http.ResponseWriter, r *http.Request) {
+func (b *Bids) ByLot(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
 	defer cancel()
 
@@ -43,7 +45,7 @@ func (b Bids) BidsByLot(w http.ResponseWriter, r *http.Request) {
 	idNumeric, err := strconv.Atoi(id)
 
 	if err != nil || idNumeric <= 0 {
-		b.log.WarnContext(ctx, "bids get request", "err", err)
+		b.log.WarnContext(ctx, "bids by lot request", "err", err)
 		b.Error(w, r, http.StatusBadRequest, "id must be positive integer")
 		return
 	}
@@ -51,12 +53,81 @@ func (b Bids) BidsByLot(w http.ResponseWriter, r *http.Request) {
 	bids, err := b.store.GetBidsByLot(ctx, idNumeric)
 
 	if err != nil {
-		b.Internal(w, r, "selecting lots error", err)
+		b.Internal(w, r, "selecting bids error", err)
 		return
 	}
 
 	b.JSON(w, r, http.StatusOK, bidsByLotResponse{
-		bids: bidProjectionsToDTOs(bids),
+		Bids: bidProjectionsToDTOs(bids),
+	})
+}
+
+type BidsPlaceRequest struct {
+	Amount int `json:"amount"`
+}
+
+type bidsPlaceResponse struct {
+	Bid BidDTO `json:"bid"`
+}
+
+func (b *Bids) Place(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
+	defer cancel()
+
+	id := chi.URLParam(r, "id")
+	idNumeric, err := strconv.Atoi(id)
+
+	if err != nil || idNumeric <= 0 {
+		b.log.WarnContext(ctx, "bids place request", "err", err)
+		b.Error(w, r, http.StatusBadRequest, "id must be positive integer")
+		return
+	}
+
+	req, err := decodeJSON[BidsPlaceRequest](w, r)
+	if err != nil {
+		b.log.WarnContext(r.Context(), "bids place request", "err", err)
+		b.Error(w, r, http.StatusBadRequest, "invalid json")
+		return
+	}
+
+	if req.Amount <= 0 {
+		b.Error(w, r, http.StatusBadRequest, "amount must be positive")
+		return
+	}
+
+	userID, isAuth := UserIDFrom(ctx)
+
+	if !isAuth {
+		b.Error(w, r, http.StatusUnauthorized, "only authenticated users can place bid")
+		return
+	}
+
+	bid, err := b.store.PlaceBid(ctx, store.PlaceBidRequest{
+		BidderID: userID,
+		LotID:    idNumeric,
+		Amount:   req.Amount,
+	})
+
+	if err != nil {
+		if errors.Is(err, store.ErrLotNotFound) {
+			b.Error(w, r, http.StatusNotFound, err.Error())
+			return
+		}
+		if errors.Is(err, store.ErrBidAmountLessThanAvailable) ||
+			errors.Is(err, store.ErrLotOwnerCannotPlaceBidForOwnLot) ||
+			errors.Is(err, store.ErrLotLeaderCannotPlaceBid) ||
+			errors.Is(err, store.ErrLotIsFinished) ||
+			errors.Is(err, store.ErrUpdatingLotUnknown) {
+			b.Error(w, r, http.StatusConflict, err.Error())
+			return
+		}
+
+		b.Internal(w, r, "place bid error", err)
+		return
+	}
+
+	b.JSON(w, r, http.StatusCreated, bidsPlaceResponse{
+		Bid: bidProjectionToDTO(bid),
 	})
 }
 
