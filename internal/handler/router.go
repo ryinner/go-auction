@@ -27,13 +27,14 @@ func NewRouter(d Deps) http.Handler {
 	health := NewHealth(d.Store, d.Logger.With("handler", "health"))
 	auth := NewAuth(d.Store, tokenIssuer, d.Logger.With("handler", "auth"))
 	lots := NewLots(d.Store, d.Logger.With("handler", "lots"))
+	bids := NewBids(d.Store, d.Logger.With("handler", "bids"))
 
 	router.Get("/healthz", health.Check)
 	router.Post("/auth/register", auth.Register)
 	router.Post("/auth/login", auth.Login)
 	router.Get("/lots", lots.List)
 	router.Get("/lots/{id}", lots.Get)
-	router.Get("/lots/{id}/bids", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	router.Get("/lots/{id}/bids", bids.BidsByLot)
 
 	router.Group(func(r chi.Router) {
 		r.Use(IdentifyUser(tokenIssuer, responder))
