@@ -82,7 +82,7 @@ func (l *Lots) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	l.JSON(w, r, http.StatusOK, listResponse{
-		Lots: ProjectionsToDTOs(lots),
+		Lots: lotProjectionsToDTOs(lots),
 	})
 }
 
@@ -115,7 +115,7 @@ func (l *Lots) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	l.JSON(w, r, http.StatusOK, getResponse{
-		Lot: ProjectionToDTO(lot),
+		Lot: lotProjectionToDTO(lot),
 	})
 }
 
@@ -190,7 +190,7 @@ func (l *Lots) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	l.JSON(w, r, http.StatusCreated, createResponse{
-		Lot: ProjectionToDTO(lot),
+		Lot: lotProjectionToDTO(lot),
 	})
 }
 
@@ -207,7 +207,7 @@ type LotDTO struct {
 	LeaderEmail  *string   `json:"leader_email"`
 }
 
-func ProjectionToDTO(p store.LotProjection) LotDTO {
+func lotProjectionToDTO(p store.LotProjection) LotDTO {
 	return LotDTO{
 		ID:           p.Id,
 		Title:        p.Title,
@@ -222,10 +222,10 @@ func ProjectionToDTO(p store.LotProjection) LotDTO {
 	}
 }
 
-func ProjectionsToDTOs(items []store.LotProjection) []LotDTO {
+func lotProjectionsToDTOs(items []store.LotProjection) []LotDTO {
 	result := make([]LotDTO, len(items))
 	for i, item := range items {
-		result[i] = ProjectionToDTO(item)
+		result[i] = lotProjectionToDTO(item)
 	}
 	return result
 }
